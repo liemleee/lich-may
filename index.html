@@ -34,6 +34,29 @@ aside .row{margin:5px 0}
 .board{align-items:stretch}
 .board section>.row:first-child{margin-bottom:8px}
 @media(min-width:1051px){.board .task small{font-size:11px}.board .task button{font-size:13px}}
+.planning{grid-template-columns:minmax(0,1fr) minmax(355px,32%);align-items:start}
+#choices{padding:19px}
+#choices p{line-height:1.5;margin:7px 0 14px}
+#choices .board{grid-template-columns:1fr;padding:0;gap:11px}
+#choices .board section{padding-bottom:8px}
+#choices .board .row:first-child{margin-bottom:3px;padding:9px 12px}
+#choices .board .task{padding:2px 0}
+#choices .board section>button{margin-top:4px;padding:6px}
+#choices .option span{color:var(--ink);background:var(--bg);border-radius:6px;font-size:16px;text-align:center;min-width:22px;line-height:22px}
+#choices .option:disabled{opacity:.65;color:var(--ink)}
+.daily{padding:0 21px 20px}
+.focus{background:#f6f3ff;color:#6038c6;padding:16px;border-radius:14px;margin:0 0 22px;font-size:15px}
+.focus input{font-size:14px}
+.daily .task{padding:13px 0;border-bottom:1px solid var(--line)}
+.daily .task small{line-height:1.5}
+.daily .task .badge{font-size:12px;font-weight:bold;padding:5px 8px}
+.actions{margin-top:14px;flex-wrap:wrap}
+.actions button:first-child{background:#efe9ff}
+.empty{text-align:center;padding:18px;color:#78728c;line-height:1.6}
+.extras{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.extras section{padding:20px;background:white;border:1px solid var(--line);border-radius:16px;min-width:0}.extras .row{margin:5px 0}
+.extras .goal{padding:5px 0}
+@media(max-width:900px){.planning{display:flex;flex-direction:column;gap:0}.planning>*,.planning .panel{width:100%}.planning>div{display:contents}.planning aside{order:1}.extras{order:2;grid-template-columns:1fr;width:100%}.daily{padding:0 12px 12px}.daily .task{gap:5px}.actions{gap:1px}.actions button{font-size:12px}}
 </style>
 <header><div id="head"></div></header><main><div id="warning"></div><div class="hero" id="hero"></div><div id="app"></div></main>
 <dialog id="modal"></dialog>
@@ -119,31 +142,92 @@ try{
 }catch{}
 const terms=d=>db.terms.filter(x=>x.d<=d&&d<=x.end)
 let selected=today(),start=selected>add(last,-6)?add(last,-6):selected,view=0,page=0
-const key=(t,d)=>t.id+'_'+d,done=(t,d)=>!!db.done[key(t,d)],tasks=d=>db.tasks.filter(t=>d>=t.d&&d<=last&&(!t.until||d<=t.until)&&(t.d===d||t.repeat==="daily"||t.repeat&&day(t.d)===day(d))&&!t.skip.includes(d)).sort((a,b)=>a.g-b.g||a.s.localeCompare(b.s)),names=['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'],short=['CN','T2','T3','T4','T5','T6','T7']
-function save(){try{localStorage.setItem(storage,JSON.stringify(db))}catch{$('warning').textContent='Không lưu được dữ liệu. Hãy kiểm tra dung lượng trình duyệt.'}render()}
+const key=(t,d)=>t.id+'_'+d,done=(t,d)=>!!db.done[key(t,d)],tasks=d=>db.tasks.filter(t=>d>=t.d&&d<=last&&(!t.until||d<=t.until)&&(t.d===d||t.repeat==="daily"||t.repeat&&day(t.d)===day(d))&&!t.skip.includes(d)).sort((a,b)=>(a.s||'99').localeCompare(b.s||'99')||a.g-b.g),names=['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'],short=['CN','T2','T3','T4','T5','T6','T7']
+function save(){persist();render()}
+function persist(){try{localStorage.setItem(storage,JSON.stringify(db))}catch{$('warning').textContent='Không lưu được dữ liệu. Hãy kiểm tra dung lượng trình duyệt.'}}
 function choose(d,v=view){selected=clamp(d);view=v;page=0;if(selected<start||selected>add(start,6))start=selected>add(last,-6)?add(last,-6):selected;render()}
 function move(n){if(view===1){start=clamp(add(start,7*n));if(start>add(last,-6))start=add(last,-6);choose(start)}else if(!view)choose(add(selected,n));else choose(iso(new Date(+selected.slice(0,4)+(view===3?n:0),mon(selected)-1+(view===2?n:0),1)))}
 function toggle(id,d){let k=id+'_'+d;db.done[k]=!db.done[k];save()}
 function item(t,d){
  return `<div class="row task" style="${style(t.g)}"><input type="checkbox" aria-label="Hoàn thành ${esc(t.t)}" ${done(t,d)?'checked':''} onchange="toggle(${t.id},'${d}')">
  <button class="${done(t,d)?'done':''}" onclick="edit(${t.id},'${d}')"><span>${esc(t.t)}<small>${[t.s?t.s+' – '+t.e:'',t.note].filter(Boolean).map(esc).join(' · ')}</small></span></button>
+ <span class="badge" title="${groups[t.g][0]}">${t.g+1}</span>
+ ${t.source&&!t.repeat?`<button class="pen" title="Bỏ khỏi lịch ngày này" onclick="unplan(${t.id})">${icon('close',16)}</button>`:''}
  <button title="Sửa công việc" class="pen" onclick="edit(${t.id},'${d}')">${icon('edit',15)}</button></div>`
 }
 function list(d){return tasks(d).map(t=>item(t,d)).join('')}
-function deadlines(d){
- const next=db.tasks.filter(t=>t.g===0&&t.d>d&&t.d<=add(d,7)&&!t.skip.includes(t.d)&&(!t.until||t.until>=t.d)&&!done(t,t.d)).sort((a,b)=>a.d.localeCompare(b.d))
- return next.length?'<small>Trong 7 ngày tới</small>'+next.map(t=>`<button class="goal" onclick="jump('${t.d}')"><span class="badge">${fmt(t.d)}</span>${esc(t.t)}</button>`).join(''):''
+// Reusable choices are separate from dated copies in the agenda.
+db.focus??={}
+if(!db.library){
+ db.library=[]
+ const samples=db.tasks.filter(t=>t.id>=9&&t.id<=13&&t.repeat==='daily'&&!t.s)
+ for(const t of samples){
+  if(!t.until)db.library.push({id:t.id,g:t.g,t:t.t,note:t.note})
+  // Preserve completed dates from the old daily list.
+  for(const k of Object.keys(db.done)){
+   if(!db.done[k]||!k.startsWith(t.id+'_'))continue
+   const d=k.slice(-10)
+   if(d<t.d||t.skip.includes(d)||t.until&&d>t.until)continue
+   const copy={...t,d,repeat:'',source:t.id,id:Date.now()+db.tasks.length,until:'',skip:[]}
+   db.tasks.push(copy)
+   db.done[key(copy,d)]=true
+  }
+ }
+ db.tasks=db.tasks.filter(t=>!samples.includes(t))
+ db.library.push({id:16,g:2,t:'Giao chả ram'},{id:17,g:3,t:'Quay TikTok'})
 }
-function matrix(d){
+function saveFocus(value){db.focus[selected]=value;persist()}
+function addChoice(id){
+ const x=db.library.find(x=>x.id===id)
+ if(!x||tasks(selected).some(t=>t.source===id))return
+ db.tasks.push({...x,id:Date.now(),source:id,d:selected,s:'',e:'',repeat:'',skip:[]})
+ save()
+ if(innerWidth<=900)document.querySelector('.daily').scrollIntoView({block:'start'})
+}
+function unplan(id){
+ const x=db.tasks.find(t=>t.id===id)
+ if(!x||x.repeat)return
+ if((x.s||done(x,selected)||x.changed)&&!confirm('Bỏ việc này và các chỉnh sửa riêng của ngày này khỏi lịch?'))return
+ db.tasks=db.tasks.filter(t=>t.id!==id)
+ delete db.done[key(x,selected)]
+ save()
+}
+function template(g,id){
+ const x=db.library.find(t=>t.id===id)||{g,t:'',note:''}
+ dialog(id?'Sửa việc trong nhóm':'Thêm vào nhóm',`
+ <p>Việc này chỉ vào lịch khi bạn chọn. Các ngày đã lên lịch vẫn giữ nguyên.</p>
+ <label>Tên việc<input required pattern=".*\\S.*" maxlength="120" name="t" value="${esc(x.t)}"></label>
+ <label>Nhóm<select name="g">${groups.map(([name],i)=>`<option value="${i}" ${x.g===i?'selected':''}>${i+1}. ${name}</option>`).join('')}</select></label>
+ <label>Gợi ý thực hiện<input name="note" maxlength="300" value="${esc(x.note||'')}"></label>`,
+ v=>{if(!id)db.library.push(x);Object.assign(x,v,{id:id||Date.now(),g:+v.g})},
+ id?()=>{db.library=db.library.filter(t=>t.id!==id)}:null)
+}
+function library(d){
+ const planned=tasks(d)
+ return `<section id="choices" tabindex="-1"><h2>Chọn nhiệm vụ</h2><p class="muted">Chọn việc để thêm vào ngày ${fmt(d)}. Bấm + để tạo việc dùng lại.</p>
+ <div class="board">${groups.map(([title,subtitle],g)=>{
+ const options=db.library.filter(t=>t.g===g)
+ return `<section style="${style(g)}"><div class="row"><b>${g+1}</b><div><h3>${title}</h3><small>${subtitle}</small></div><button class="push" aria-label="Tạo việc nhóm ${g+1}" onclick="template(${g})">${icon('plus')}</button></div>
+ ${options.map(t=>{
+ const picked=planned.some(x=>x.source===t.id)
+ return `<div class="task row"><button class="option" title="${esc(t.note||t.t)}" ${picked?'disabled':''} onclick="addChoice(${t.id})"><span>${picked?'✓':'+'}</span>${esc(t.t)}</button><button class="pen" aria-label="Sửa việc trong nhóm" onclick="template(${g},${t.id})">${icon('edit',14)}</button></div>`
+ }).join('')}
+ ${!options.length?`<button class="full" onclick="template(${g})">+ Tạo việc</button>`:''}
+ </section>`
+ }).join('')}</div></section>`
+}
+function matrix(d,a,n){
  return `<div class="row toolbar"><button class="outline" onclick="jump(today())">Hôm nay</button><button aria-label="Ngày trước" class="arrow" ${d===first?'disabled':''} onclick="jump(add(selected,-1))">${icon('left')}</button>
  <input aria-label="Chọn ngày" class="pick" type="date" min="${first}" max="${last}" value="${d}" onchange="if(this.value)jump(this.value)">
- <button aria-label="Ngày sau" class="arrow" ${d===last?'disabled':''} onclick="jump(add(selected,1))">${icon('right')}</button><span class="muted push">Ma trận Eisenhower</span></div>
- <div class="board">${groups.map(([title,subtitle],g)=>{
- let a=tasks(d).filter(t=>t.g===g)
- return `<section style="${style(g)}"><div class="row"><b>${g+1}</b><div><h3>${title}</h3><small>${subtitle}</small></div><button class="push" aria-label="Thêm nhóm ${g+1}" onclick="edit(0,selected,null,${g})">${icon('plus')}</button></div>
- ${a.map(t=>item(t,d)).join('')}
- ${g>=2?`<button class="template" onclick="edit(0,selected,null,${g},this.innerText.slice(2))">+ ${g===2?'Giao chả ram':'Quay TikTok'}</button>`:a.length?'':`<button class="full" onclick="edit(0,selected,null,${g})">+ Thêm việc</button>`}${g===0?deadlines(d):''}</section>`
- }).join('')}</div>`
+ <button aria-label="Ngày sau" class="arrow" ${d===last?'disabled':''} onclick="jump(add(selected,1))">${icon('right')}</button></div>
+ <div class="daily">
+ <label class="focus">${icon('goal')} Mục tiêu trong ngày
+ <input maxlength="300" placeholder="Hôm nay bạn muốn đạt được điều gì?" value="${esc(db.focus[d]||'')}" oninput="saveFocus(this.value)"></label>
+ <div class="row"><h3>Công việc đã lên lịch</h3><span class="count push">${n}/${a.length} xong</span></div>
+ <progress max="${a.length||1}" value="${n}"></progress>
+ ${a.length?a.map(t=>item(t,d)).join(''):'<p class="empty">Chưa có việc nào. Chọn một việc từ bốn nhóm hoặc thêm lịch hẹn.</p>'}
+ <div class="row actions"><button class="link" onclick="$('choices').scrollIntoView({block:'start'});$('choices').focus({preventScroll:true})">Chọn nhiệm vụ</button><button class="link" onclick="edit()">+ Thêm việc theo ngày</button></div>
+ </div>`
 }
 function jump(d){choose(d,0)}
 function score(){
@@ -153,7 +237,7 @@ function points(){
  dialog('Điểm TOEIC',db.scores.map(([name,target,value,max],i)=>`<h3>${name}</h3><div class="row"><label>Điểm thi thử<input type="number" name="v${i}" min="0" max="${max}" value="${value}"></label><label>Mục tiêu<input type="number" required name="t${i}" min="1" max="${max}" value="${target}"></label></div>`).join(''),v=>db.scores.forEach((x,i)=>{x[1]=+v['t'+i];x[2]=v['v'+i]}))
 }
 function milestones(d,all=false){
- let a=db.tasks.filter(x=>(!x.repeat||x.repeat==='daily'&&x.until&&x.until===add(x.d,1))&&(!x.until||x.until>=x.d)&&(!x.skip.includes(x.d)||x.repeat))
+ let a=db.tasks.filter(x=>!x.source&&(!x.repeat||x.repeat==='daily'&&x.until&&x.until===add(x.d,1))&&(!x.until||x.until>=x.d)&&(!x.skip.includes(x.d)||x.repeat))
  .flatMap(x=>[x.d,...(x.repeat?[x.until]:[])].filter(day=>!x.skip.includes(day)).map(day=>({...x,d:day})))
  .filter(x=>all||x.d>=d&&!done(x,x.d)).sort((a,b)=>a.d.localeCompare(b.d))
  return (all?a:a.slice(0,5)).map(x=>`<button class="goal" style="${style(x.g)}" onclick="jump('${x.d}')"><span class="badge">${fmt(x.d)}</span><span class="${done(x,x.d)?'done':''}">${esc(x.t)}</span></button>`).join('')||'<p>Chưa có mốc mới.</p>'
@@ -187,14 +271,14 @@ $('head').innerHTML=`<div class="row brand"><span class="logo">${icon('calendar'
 if(!$('intro'))$('hero').innerHTML=landscape+'<div class="intro" id="intro"></div>'
 $('intro').innerHTML=`<div class="row eyebrow">${icon('spark')} K23 · KẾ HOẠCH 2026 – 2027</div><h1>${names[day(d)]}, ${num(d)} tháng ${mon(d)}, ${y}</h1><p>${a.length? n===a.length?'Bạn đã hoàn thành tất cả công việc trong ngày!':'Bạn còn <b>'+(a.length-n)+' việc</b> trong ngày. Từng bước nhỏ, tiến gần mục tiêu hơn.':'Ngày trống. Thêm một việc để bắt đầu nhé!'}</p>${terms(d).map(x=>`<button class="stamp" onclick="page=2;render()">${esc(x.t)} · ${period(x)}</button>`).join('')}`
 
-let habits=a.filter(x=>x.g===1&&x.repeat==='daily'),count=habits.filter(x=>done(x,d)).length
-let side=`<aside><section><div class="row"><h3>Mỗi ngày một chút</h3><span class="count push">${count}/${habits.length}</span></div>
-<progress max="${habits.length||1}" value="${count}"></progress><small>Tiến độ hằng ngày · Nhóm 2</small></section>
-${score()}<section><div class="row"><h3>Sắp tới</h3><button class="push link" onclick="page=1;render()">Xem tất cả</button></div>${milestones(d)}</section>
+const daily=page===0&&view===0
+const extras=`${score()}<section><div class="row"><h3>Sắp tới</h3><button class="push link" onclick="page=1;render()">Xem tất cả</button></div>${milestones(d)}</section>
+`
+let side=daily?'<aside>'+library(d)+'</aside>':`<aside>${extras}
 ${!page&&view?'<section><h3>Việc ngày '+fmt(d)+'</h3>'+list(d)+'</section>':''}</aside>`
 let content=page===1?`<div class="pad"><h2>Mốc cá nhân · 2026 – 2027</h2><p>Chọn một mốc để mở ngày và sửa công việc.</p>${milestones(d,true)}</div>`:page===2?school():
-`<div class="row toolbar">${view?`<button class="outline" onclick="choose(today())">Hôm nay</button><button aria-label="Trước" class="arrow" onclick="move(-1)">${icon('left')}</button><button aria-label="Sau" class="arrow" onclick="move(1)">${icon('right')}</button><h2>${title}</h2>`:'<h2>Ưu tiên trong ngày</h2>'}<div class="tabs push">${['Ngày','Tuần','Tháng','Năm'].map((x,i)=>`<button class="${view===i?'on':''}" onclick="choose(selected,${i})">${x}</button>`).join('')}</div></div>`+(!view?matrix(d):view===1?timeline():view===2?month(mon(d)):'<div class="year">'+range(12).map(i=>'<div><h3>Tháng '+(i+1)+'</h3>'+month(i+1,true)+'</div>').join('')+'</div>')
-$('app').innerHTML='<div class="layout"><div class="panel">'+content+'</div>'+side+'</div>'
+`<div class="row toolbar">${view?`<button class="outline" onclick="choose(today())">Hôm nay</button><button aria-label="Trước" class="arrow" onclick="move(-1)">${icon('left')}</button><button aria-label="Sau" class="arrow" onclick="move(1)">${icon('right')}</button><h2>${title}</h2>`:`<h2>Lịch trình ${d===today()?'hôm nay':fmt(d)}</h2>`}<div class="tabs push">${['Ngày','Tuần','Tháng','Năm'].map((x,i)=>`<button class="${view===i?'on':''}" onclick="choose(selected,${i})">${x}</button>`).join('')}</div></div>`+(!view?matrix(d,a,n):view===1?timeline():view===2?month(mon(d)):'<div class="year">'+range(12).map(i=>'<div><h3>Tháng '+(i+1)+'</h3>'+month(i+1,true)+'</div>').join('')+'</div>')
+$('app').innerHTML=daily?`<div class="layout planning"><div><div class="panel">${content}</div><div class="extras">${extras}</div></div>${side}</div>`:'<div class="layout"><div class="panel">'+content+'</div>'+side+'</div>'
 }
 const modal=$('modal')
 function dialog(title,html,submit,remove){
@@ -220,8 +304,9 @@ function edit(id=0,d=selected,m=null,g=1,title=''){
  <label>Lặp đến (tùy chọn)<input name="until" type="date" max="${last}" value="${t.until||''}"></label></fieldset>`,v=>{
  if((v.s||v.e)&&(!v.s||!v.e||v.e<=v.s)){alert('Nhập cả hai giờ, giờ kết thúc sau giờ bắt đầu.');return false}
  if(v.repeat&&v.until&&v.until<v.d){alert('Ngày kết thúc lặp phải từ ngày bắt đầu.');return false}
+ if(t.source&&tasks(v.d).some(x=>x.source===t.source&&x.id!==id)){alert('Việc này đã có trong ngày bạn chọn.');return false}
  if(id)remove()
- let x={...v,g:+v.g,id:Date.now(),repeat:v.repeat||'',skip:v.repeat&&t.repeat?t.skip.slice():[],until:v.repeat?v.until:''}
+ let x={...v,source:t.source,changed:true,g:+v.g,id:Date.now(),repeat:v.repeat||'',skip:v.repeat&&t.repeat?t.skip.slice():[],until:v.repeat?v.until:''}
  db.tasks.push(x)
  if(id)for(let k of Object.keys(db.done))if(k.startsWith(id+'_')&&k.slice(-10)>=d&&(v.repeat||k.slice(-10)===d))db.done[key(x,k.slice(-10)===d?v.d:k.slice(-10))]=db.done[k]
  choose(v.d,view>1?0:view)
